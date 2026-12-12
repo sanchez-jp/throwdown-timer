@@ -296,9 +296,10 @@ test("timer-plan builder accepts a capped For Time segment before a later sectio
   assert.equal(built.blocks.length, 2);
 });
 
-test("timer-plan builder still requires an uncapped For Time block to be final", () => {
-  assert.throws(() => buildTimerPlan("Invalid compound", [
+test("timer-plan builder accepts an uncapped For Time block before a later section", () => {
+  const built = buildTimerPlan("Compound without cap", [
     {type:"countup",label:"Parte A",timeCapSeconds:null,rounds:null},
     {type:"countdown",label:"Parte B",durationSeconds:300}
-  ]), error => error.code === "UNCAPPED_COUNTUP_MUST_BE_FINAL");
+  ]);
+  assert.equal(built.blocks.length, 2);
 });
