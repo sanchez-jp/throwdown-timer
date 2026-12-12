@@ -188,7 +188,7 @@ Do not send sensitive/private workout data to a provider without reviewing the a
 The PWA baseline precaches the app shell and falls back to cached HTML for offline navigation. The initial IndexedDB library is integrated into the UI for saving and reusing demo WODs. Real-device installation and offline validation are still outstanding.
 
 ### Phase 2 — Timer engine (no AI dependency)
-- [ ] Implement timestamp-based clock.
+- [x] Implement timestamp-based clock.
 - [x] Implement countdown and count-up modes in the timer engine.
 - [x] Implement EMOM/E2MOM, Tabata, and configurable intervals in the timer engine.
 - [x] Implement ordered compound segments, pause/resume/reset, and permitted skip behavior in the timer engine; visual editor currently edits flat ordered segments.
@@ -218,7 +218,7 @@ The PWA baseline precaches the app shell and falls back to cached HTML for offli
 - [ ] Verify that saved WODs never trigger unnecessary AI calls.
 
 ### Phase 5 — Hardening and release
-- [ ] Test representative simple and compound WODs.
+- [ ] Test representative simple and compound WODs, including capped For Time followed by a timed strength section.
 - [ ] Test ambiguous, incomplete, and contradictory descriptions.
 - [ ] Test malformed AI responses, network errors, and rate limits.
 - [ ] Review privacy, security, and provider costs.
