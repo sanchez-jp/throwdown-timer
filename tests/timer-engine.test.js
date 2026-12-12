@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TimerEngine, TimerError } from "../src/timer-engine.js";
+import { buildTimerPlan } from "../src/timer-plan-builder.js";
 
 function clock() {
   let value = 0;
@@ -230,4 +231,74 @@ test("count-up stages are inactive before start and after time cap", () => {
   c.advance(10000);
   assert.equal(timer.tick().state, "capped");
   assert.equal(timer.snapshot().stageIndex, null);
+});
+
+
+test("a capped For Time block automatically advances to the next timed section", () => {
+  const c = clock();
+  const timer = new TimerEngine(plan(
+    {type:"countup",label:"Parte A · For Time",timeCapSeconds:480,rounds:null},
+    {type:"countdown",label:"Parte B · Buscar 1RM",durationSeconds:300}
+  ), {now:c.now});
+  timer.start(); c.advance(480000);
+  const partB = timer.tick();
+  assert.equal(partB.state, "running");
+  assert.equal(partB.blockIndex, 1);
+  assert.equal(partB.blockType, "countdown");
+  assert.equal(partB.blockLabel, "Parte B · Buscar 1RM");
+  assert.equal(partB.phaseElapsedMs, 0);
+  assert.equal(partB.phaseRemainingMs, 300000);
+  assert.equal(partB.totalElapsedMs, 480000);
+  c.advance(300000);
+  assert.equal(timer.tick().state, "completed");
+});
+
+test("finishing For Time early automatically starts the next section", () => {
+  const c = clock();
+  const timer = new TimerEngine(plan(
+    {type:"countup",label:"Parte A · For Time",timeCapSeconds:480,rounds:null},
+    {type:"countdown",label:"Parte B · Buscar 1RM",durationSeconds:300}
+  ), {now:c.now});
+  timer.start(); c.advance(215000);
+  const partB = timer.finish();
+  assert.equal(partB.state, "running");
+  assert.equal(partB.completionReason, null);
+  assert.equal(partB.blockIndex, 1);
+  assert.equal(partB.blockLabel, "Parte B · Buscar 1RM");
+  assert.equal(partB.phaseElapsedMs, 0);
+  assert.equal(partB.totalElapsedMs, 215000);
+  c.advance(300000);
+  assert.equal(timer.tick().state, "completed");
+  assert.equal(timer.snapshot().completionReason, "plan_completed");
+});
+
+test("finishing For Time while paused advances to the next section but stays paused", () => {
+  const c = clock();
+  const timer = new TimerEngine(plan(
+    {type:"countup",label:"Parte A",timeCapSeconds:480,rounds:null},
+    {type:"countdown",label:"Parte B",durationSeconds:300}
+  ), {now:c.now});
+  timer.start(); c.advance(60000); timer.pause();
+  const partB = timer.finish();
+  assert.equal(partB.state, "paused");
+  assert.equal(partB.blockIndex, 1);
+  assert.equal(partB.phaseElapsedMs, 0);
+  c.advance(120000);
+  assert.equal(timer.snapshot().state, "paused");
+  assert.equal(timer.resume().state, "running");
+});
+
+test("timer-plan builder accepts a capped For Time segment before a later section", () => {
+  const built = buildTimerPlan("Compound WOD", [
+    {type:"countup",label:"Parte A",timeCapSeconds:480,rounds:null},
+    {type:"countdown",label:"Parte B",durationSeconds:300}
+  ]);
+  assert.equal(built.blocks.length, 2);
+});
+
+test("timer-plan builder still requires an uncapped For Time block to be final", () => {
+  assert.throws(() => buildTimerPlan("Invalid compound", [
+    {type:"countup",label:"Parte A",timeCapSeconds:null,rounds:null},
+    {type:"countdown",label:"Parte B",durationSeconds:300}
+  ]), error => error.code === "UNCAPPED_COUNTUP_MUST_BE_FINAL");
 });
