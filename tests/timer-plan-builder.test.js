@@ -76,11 +76,12 @@ test("reports missing timer configuration with all schema issue fields", () => {
   assert.equal(issue.severity, "blocking");
 });
 
-test("requires a For Time block to be the final expanded segment", () => {
-  assert.throws(() => buildTimerPlan("Compound", [
-    { type: "countup", label: "For Time", timeCapSeconds: null, rounds: null },
-    { type: "rest", label: "Rest", durationSeconds: 60 }
-  ]), /For Time debe ser el último segmento/);
+test("allows a For Time block before a later timed segment", () => {
+  const plan = buildTimerPlan("Compound", [
+    { type: "countup", label: "For Time", timeCapSeconds: 480, rounds: null },
+    { type: "countdown", label: "Strength", durationSeconds: 300 }
+  ]);
+  assert.deepEqual(plan.blocks.map(block => block.type), ["countup", "countdown"]);
 });
 
 test("rejects For Time inside a group repeated more than once", () => {
@@ -92,13 +93,12 @@ test("rejects For Time inside a group repeated more than once", () => {
   ]), /For Time no puede estar dentro de un grupo/);
 });
 
-test("rejects more than one For Time block even when one is nested", () => {
-  assert.throws(() => buildTimerPlan("Two count-ups", [
-    { type: "countup", label: "First", timeCapSeconds: null, rounds: null },
-    { type: "repeat", label: "One group", repeatCount: 1, blocks: [
-      { type: "countup", label: "Second", timeCapSeconds: null, rounds: null }
-    ]}
-  ]), /Solo se permite un bloque For Time/);
+test("allows ordered For Time blocks in a compound timer sequence", () => {
+  const plan = buildTimerPlan("Two timed sections", [
+    { type: "countup", label: "Part A", timeCapSeconds: 480, rounds: null },
+    { type: "countup", label: "Part B", timeCapSeconds: 300, rounds: null }
+  ]);
+  assert.equal(plan.blocks.length, 2);
 });
 
 test("supports nested repeat groups without losing their execution order", () => {
