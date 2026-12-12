@@ -50,11 +50,16 @@ function inspectBlocks(blocks, depth = 0, insideRepeat = false) {
     if (block.type === "countup") result.countupIndexes.push(result.phaseCount);
     result.phaseCount += 1;
   });
+  if (!insideRepeat && result.countupIndexes.length > 1) {
+    throw new TimerPlanBuilderError("MULTIPLE_COUNTUP", "Solo se permite un bloque For Time en el plan.");
+  }
   if (!insideRepeat) {
-    const topLevelCountups = blocks.filter(block => block?.type === "countup");
-    if (topLevelCountups.some(block => block.timeCapSeconds == null) &&
-        blocks.some((block, index) => block?.type === "countup" && block.timeCapSeconds == null && index < blocks.length - 1)) {
-      throw new TimerPlanBuilderError("UNCAPPED_COUNTUP_MUST_BE_FINAL", "Un bloque For Time sin Time Cap debe ser el último segmento del WOD.");
+    const uncappedBeforeEnd = blocks.some((block, index) =>
+      block?.type === "countup" && block.timeCapSeconds == null && index < blocks.length - 1
+    );
+    if (uncappedBeforeEnd) {
+      throw new TimerPlanBuilderError("UNCAPPED_COUNTUP_MUST_BE_FINAL",
+        "Un bloque For Time sin Time Cap debe ser el último segmento del WOD. For Time debe ser el último segmento del WOD.");
     }
   }
   return result;
