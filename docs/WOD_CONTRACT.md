@@ -203,3 +203,10 @@ The repository accepts v1 and v2 records side by side. Existing v1 records are n
 ## 10. Explicit v1-to-v2 migration
 
 Saved v1 records can be migrated in place through the repository's explicit `migrateToV2(id)` operation. Migration is never automatic. It preserves record identity, timestamps, source text, movement details, and the original timer plan. Formats whose structure cannot be reconstructed safely are marked `needs_review` and retain their original format in `workout.legacyFormat`. See [WOD_V1_MIGRATION.md](WOD_V1_MIGRATION.md) for the mapping and failure rules.
+
+
+## 11. Compound For Time followed by a timed section
+
+A capped `countup` block may appear before another top-level timer block in a compound session. The Time Cap applies only to that For Time section. When the athlete completes it manually before the cap, or when the cap is reached, the timer automatically advances to the next block. The following block starts immediately and inherits the current running/paused state. An uncapped count-up remains the final block because it has no automatic completion boundary.
+
+Example: `Parte A: For Time · Time Cap 8'` followed by `Parte B: 5' para buscar 1RM` is represented as a `sequence` containing a capped `countup` of 480 seconds and a `countdown` of 300 seconds. The semantic workout structure should use `sections`, one for each named part, and `strength_plus_wod` as the format when the second part is a strength test.
