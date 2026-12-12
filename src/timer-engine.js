@@ -244,13 +244,22 @@ export class TimerEngine {
       if (phase.durationMs === null) break; // uncapped count-up
       if (elapsed < phase.durationMs) break;
       if (phase.type === "countup") {
+        const overflow = elapsed - phase.durationMs;
         this.phaseElapsedMs = phase.durationMs;
-        this.phaseStartedAt = null;
-        this.state = "capped";
-        this.completionReason = "time_cap_reached";
         this.totalElapsedMs += phase.durationMs;
-        this._emit("time_cap_reached", { label: phase.label, timeCapMs: phase.durationMs });
-        break;
+        this._emit("block_completed", { label: phase.label, index: this.index, reason: "time_cap_reached" });
+        this._emit("time_cap_reached", { label: phase.label, timeCapMs: phase.durationMs, continues: this.index < this.phases.length - 1 });
+        if (this.index >= this.phases.length - 1) {
+          this.phaseStartedAt = null;
+          this.state = "capped";
+          this.completionReason = "time_cap_reached";
+          break;
+        }
+        this.index += 1;
+        this.phaseElapsedMs = 0;
+        this.phaseStartedAt = now - overflow;
+        this._emit("phase_changed", { index: this.index, label: this._current().label });
+        continue;
       }
       const overflow = elapsed - phase.durationMs;
       this.totalElapsedMs += phase.durationMs;
@@ -309,12 +318,23 @@ export class TimerEngine {
       return this._reject("finish");
     }
     const elapsed = this._elapsedAt(now);
+    const phase = this._current();
     this.totalElapsedMs += elapsed;
     this.phaseElapsedMs = elapsed;
-    this.phaseStartedAt = null;
-    this.state = "completed";
-    this.completionReason = "user_finished";
-    this._emit("timer_completed", { reason: this.completionReason });
+    this._emit("block_completed", { label: phase.label, index: this.index, reason: "user_finished" });
+    if (this.index < this.phases.length - 1) {
+      const wasRunning = this.state === "running";
+      this.index += 1;
+      this.phaseElapsedMs = 0;
+      this.phaseStartedAt = wasRunning ? now : null;
+      this.completionReason = null;
+      this._emit("phase_changed", { index: this.index, label: this._current().label });
+    } else {
+      this.phaseStartedAt = null;
+      this.state = "completed";
+      this.completionReason = "user_finished";
+      this._emit("timer_completed", { reason: this.completionReason });
+    }
     return this.snapshot(now);
   }
 
