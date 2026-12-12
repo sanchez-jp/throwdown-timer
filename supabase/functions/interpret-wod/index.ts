@@ -1202,18 +1202,17 @@ function normalizeEmomIntervalLabels(result: any, sourceText: string) {
 function validatePlan(timer: any, workoutFormat: string | null = null): string | null {
   if (timer === null) return null;
   if (!timer || timer.type !== "sequence" || !Array.isArray(timer.blocks) || !timer.blocks.length) return "El plan del temporizador no es válido.";
-  const allowsSegmentedCountups = workoutFormat === "strength_plus_wod";
-  let countups = 0;
   for (let i = 0; i < timer.blocks.length; i++) {
     const block = timer.blocks[i];
     const error = validateBlock(block);
     if (error) return error;
-    if (block.type === "countup") {
-      countups++;
-      if (!allowsSegmentedCountups && i !== timer.blocks.length - 1) return "For Time debe ser el último segmento del temporizador.";
+    // A capped For Time block may be one segment in a compound workout.
+    // Reaching its cap or finishing it early advances to the next segment.
+    if (block.type === "countup" && i < timer.blocks.length - 1 && block.timeCapSeconds === null) {
+      return "Un bloque For Time sin Time Cap debe ser el último segmento del temporizador.";
     }
   }
-  return !allowsSegmentedCountups && countups > 1 ? "Solo se permite un segmento For Time." : null;
+  return null;
 }
 
 function normalizeTimerPlan(timer: any) {
@@ -1904,6 +1903,9 @@ REGLAS DE INTERPRETACIÓN:
    - chipper: lista lineal de movimientos/repeticiones que se completa una vez, en orden.
    - ladder: steps explícitos, cada uno con label e items. Úsalo solo cuando el WOD esté planteado como una escalera de peldaños. Si hay un circuito de N rondas con prescripciones distintas en cada vuelta, represéntalo como sequence con N nodos rounds de count:1 y labels "RONDA 1"... "RONDA N"; no lo conviertas en ladder por el mero hecho de que las repeticiones cambien. No inventes progresiones. Si una carga comienza en un peso y aumenta una cantidad fija después de cada ronda, incluye en la etiqueta de cada peldaño el peso exacto de esa ronda, calculándolo desde el peso inicial y el incremento.
    - sections: bloques nombrados, cada uno con structure de tipo sequence. Úsalo para Strength + WOD u otros segmentos diferenciados.
+   - Si el original presenta partes consecutivas con sus propios tiempos explícitos (por ejemplo, "Parte A: For Time, Time Cap 8'" y "Parte B: 5' para buscar un 1RM"), interprétalas como una única sesión compuesta y ordenada: workout.format:"strength_plus_wod", structure.type:"sections" con una sección por parte y timer.type:"sequence" con un bloque temporizado por parte. No preguntes cómo configurar el temporizador si las duraciones y el orden están claros.
+   - Un bloque For Time con Time Cap puede ir seguido de otra parte temporizada. Al completar los movimientos antes del cap, Finish debe avanzar automáticamente al siguiente bloque; si alcanza el cap, también debe avanzar automáticamente. El Time Cap limita únicamente esa parte, no toda la sesión. Usa countup con timeCapSeconds para la Parte A y countdown con la duración explícita para una Parte B de duración fija. No conviertas el conjunto en un único countdown ni en un único countup.
+   - Si una sección de fuerza indica "X' para buscar 1RM/3RM/complex max", representa ese tiempo como countdown para esa sección, sin inventar intentos, cargas ni descansos.
 7. Compatibilidad: rounds_for_time=rounds o ladder (ladder cuando las prescripciones cambian entre rondas); chipper=chipper; ladder=ladder; strength_plus_wod=sections; for_time=sequence/rounds/chipper/sections; amrap=sequence/rounds/sections; emom/e2mom/tabata=sequence/sections; intervals=sequence/rounds/ladder/sections; death_by=sequence/ladder/sections; custom admite cualquiera. Si el texto identifica explícitamente el formato como LADDER y la estructura contiene steps, usa format:"ladder", no "for_time".
 8. Diferencia formato del WOD y temporizador. El temporizador no registra la finalización de movimientos.
 9. Temporizador:
@@ -1994,7 +1996,7 @@ Criterio: format for_time; team athletes 2, mode shared. structure type sequence
 
 No inventes movimientos, repeticiones, cargas, unidades, tiempos, rondas ni descansos. Conserva orden y alcance. movements contiene cada movimiento una sola vez, con id único y campos name, prescription, load y notes; structure referencia esos id exactos y conserva cada aparición en orden. Incluye workout.team con athletes y mode (individual, shared, synchro, i_go_you_go o team); no deduzcas sincronización.
 
-Estructuras: sequence para orden literal y rondas con prescripciones distintas; rounds solo para bloques idénticos repetidos; choice para alternativas excluyentes; chipper para una lista lineal completada una vez; ladder solo para peldaños explícitos; sections para bloques diferenciados. Un AMRAP repite la misma secuencia: no inventes progresiones. Solo añade repProgression/loadProgression si la fuente indica inequívocamente el incremento por ronda. En For Time, conserva valores explícitos por ronda como grupos separados. No conviertas progresiones explícitas en incrementos dinámicos.
+Estructuras: sequence para orden literal y rondas con prescripciones distintas; rounds solo para bloques idénticos repetidos; choice para alternativas excluyentes; chipper para una lista lineal completada una vez; ladder solo para peldaños explícitos; sections para bloques diferenciados. Si hay partes consecutivas con tiempos explícitos (p. ej. Parte A For Time TC 8' y Parte B 5' para buscar 1RM), usa format strength_plus_wod, una section por parte y timer.sequence con countup limitado seguido de countdown. El Time Cap limita solo la Parte A: al completar antes los movimientos o alcanzar el cap, el motor avanza automáticamente a la siguiente parte. No preguntes al usuario cómo configurar tiempos que ya están claros. Un bloque countup sin cap sí debe ser el último. Un AMRAP repite la misma secuencia: no inventes progresiones. Solo añade repProgression/loadProgression si la fuente indica inequívocamente el incremento por ronda. En For Time, conserva valores explícitos por ronda como grupos separados. No conviertas progresiones explícitas en incrementos dinámicos.
 
 Temporizador: AMRAP con duración = countdown; For Time = countup, con Time Cap solo si está indicado; EMOM/E2MOM respeta intervalo y duración explícitos; intervalos requieren trabajo/descanso y rondas explícitos; descansos temporizados = rest. Si falta un dato esencial, timer:null y issue blocking concreta. Distingue formato del WOD y temporizador.
 
