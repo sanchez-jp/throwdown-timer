@@ -409,6 +409,94 @@ export function normalizeExplicitLadderRoundTable(workout, sourceText = "") {
   };
 }
 
+
+/**
+ * A slash-separated pair of loads (for example 60/40 kg) is commonly the
+ * male/female Rx prescription, not a two-round load progression. If the
+ * model has expanded that notation into exactly two synthetic rounds, fold
+ * those rounds back into one sequence and keep the paired load on each move.
+ * Require source evidence, matching movement order/reps, and matching loads
+ * in both groups so genuine round-by-round progressions are left untouched.
+ */
+export function normalizePairedCategoryLoads(raw, sourceText = "") {
+  const workout = raw?.workout;
+  const movements = Array.isArray(workout?.movements) ? workout.movements : [];
+  const structure = workout?.structure;
+  if (!movements.length || structure?.type !== "sequence" ||
+      !Array.isArray(structure.items) || structure.items.length !== 2) return raw;
+
+  // Explicit round/progression wording takes precedence over category notation.
+  if (/\b(?:round\s*[12]|ronda\s*[12]|each\s+round|every\s+round|cada\s+ronda|en\s+cada\s+ronda|per\s+round)\b/i.test(sourceText)) return raw;
+
+  const pairedLoads = new Map();
+  for (const line of String(sourceText).split(/\r?\n/)) {
+    const movement = matchMovementLine(line, movements);
+    if (!movement) continue;
+    const match = line.match(/\b(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)\s*(kg|lb|lbs)\b/i);
+    if (!match) continue;
+    pairedLoads.set(movement.id, {
+      first: match[1].replace(",", "."),
+      second: match[2].replace(",", "."),
+      unit: match[3].toLowerCase(),
+    });
+  }
+  if (!pairedLoads.size) return raw;
+
+  const [first, second] = structure.items;
+  const isSingleRound = group => group?.type === "rounds" && group.count === 1 &&
+    Array.isArray(group.items) && group.items.length > 0;
+  if (!isSingleRound(first) || !isSingleRound(second) ||
+      first.items.length !== second.items.length) return raw;
+
+  const sameMovementOrder = first.items.every((item, index) =>
+    item?.type === "movement" && second.items[index]?.type === "movement" &&
+    item.movementId === second.items[index].movementId);
+  if (!sameMovementOrder) return raw;
+
+  const movementById = new Map(movements.map(movement => [movement.id, movement]));
+  const pairedIds = new Set(pairedLoads.keys());
+  const mergedItems = [];
+  for (let index = 0; index < first.items.length; index++) {
+    const a = first.items[index];
+    const b = second.items[index];
+    if (String(a.prescription ?? "") !== String(b.prescription ?? "")) return raw;
+    const pair = pairedLoads.get(a.movementId);
+    if (pair) {
+      const firstLoad = String(a.load ?? "").match(/^(\d+(?:[.,]\d+)?)\s*(kg|lb|lbs)$/i);
+      const secondLoad = String(b.load ?? "").match(/^(\d+(?:[.,]\d+)?)\s*(kg|lb|lbs)$/i);
+      if (!firstLoad || !secondLoad ||
+          firstLoad[1].replace(",", ".") !== pair.first ||
+          secondLoad[1].replace(",", ".") !== pair.second ||
+          firstLoad[2].toLowerCase() !== pair.unit ||
+          secondLoad[2].toLowerCase() !== pair.unit) return raw;
+      mergedItems.push({ ...a, load: pair.first + "/" + pair.second + " " + pair.unit });
+    } else {
+      if (String(a.load ?? "") !== String(b.load ?? "")) return raw;
+      mergedItems.push({ ...a });
+    }
+  }
+
+  const updatedMovements = movements.map(movement => {
+    const pair = pairedLoads.get(movement.id);
+    return pair ? { ...movement, load: pair.first + "/" + pair.second + " " + pair.unit } : movement;
+  });
+  // Every paired load must be represented by an actual movement in the two groups.
+  if ([...pairedIds].some(id => !first.items.some(item => item.movementId === id))) return raw;
+
+  console.info("Paired category loads normalized without synthetic rounds", {
+    pairedMovements: pairedLoads.size,
+  });
+  return {
+    ...raw,
+    workout: {
+      ...workout,
+      format: "for_time",
+      movements: updatedMovements,
+      structure: { type: "sequence", items: mergedItems },
+    },
+  };
+}
+
 export function inferWorkoutTitle(...values) {
   for (const value of values) {
     if (typeof value !== "string") continue;
