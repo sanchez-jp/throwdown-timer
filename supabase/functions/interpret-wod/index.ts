@@ -2320,19 +2320,29 @@ Para una doble ladder explícita, una corrección completa de ambas mitades prev
     let reviewProvider: "gemini" | "groq" = selectedProvider;
     let reviewModel = selectedModel;
     try {
-      // Keep semantic review independent: one different provider, one attempt.
-      const reviewCandidates = selectedProvider === "groq"
-        ? [{ provider: "gemini" as const, model: primaryModel }]
-        : groqApiKey && groqCanInterpretImage
-          ? [{ provider: "groq" as const, model: hasImage ? groqVisionModel : groqModel }]
-          : modelCandidates.filter(model => model !== selectedModel).slice(0, 1)
-            .map(model => ({ provider: "gemini" as const, model }));
+      // Keep semantic review independent from the interpretation provider.
+      // Try the other provider first, then a distinct Gemini model when available.
+      // Each candidate gets bounded transient retries; never loop indefinitely.
+      const reviewCandidates: Array<{ provider: "gemini" | "groq"; model: string }> = [];
+      const addReviewCandidate = (provider: "gemini" | "groq", model: string) => {
+        if (!reviewCandidates.some(candidate => candidate.provider === provider && candidate.model === model)) {
+          reviewCandidates.push({ provider, model });
+        }
+      };
+      if (selectedProvider === "groq") {
+        addReviewCandidate("gemini", primaryModel);
+      } else if (groqApiKey && groqCanInterpretImage) {
+        addReviewCandidate("groq", hasImage ? groqVisionModel : groqModel);
+      }
+      for (const model of modelCandidates) {
+        if (model !== selectedModel) addReviewCandidate("gemini", model);
+      }
       for (const candidate of reviewCandidates) {
         const candidateResponse = await requestWithTransientRetries(
           () => candidate.provider === "groq"
             ? requestGroq(9000, candidate.model, reviewPrompt, groqReviewSystemPrompt)
             : requestGemini(candidate.model, hasImage ? 12000 : 7000, reviewPrompt, reviewSystemPrompt, semanticReviewSchema),
-          `${candidate.provider} semantic review`, 1,
+          `${candidate.provider} semantic review`, 2,
         );
         if (candidateResponse?.ok) {
           reviewResponse = candidateResponse;
