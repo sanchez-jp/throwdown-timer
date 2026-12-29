@@ -92,15 +92,15 @@ export function normalizeEmptyOnOffSetGroups(workout, timer, sourceText = "") {
     (!Array.isArray(group.items) || group.items.length === 0));
   if (!emptyHeaders) return workout;
 
-  const doubleUnders = movements.find(movement => /double\\s*unders?/i.test(String(movement?.name || "")));
-  const cleanAndJerk = movements.find(movement => /hang\\s+power\\s+clean\\s*(?:and|&)\\s*jerk/i.test(String(movement?.name || "")));
+  const doubleUnders = movements.find(movement => /double\s*unders?/i.test(String(movement?.name || "")));
+  const cleanAndJerk = movements.find(movement => /hang\s+power\s+clean\s*(?:and|&)\s*jerk/i.test(String(movement?.name || "")));
   if (!doubleUnders?.id || !cleanAndJerk?.id) return workout;
 
   const progressionLine = String(sourceText).split(/\r?\n/).find(line =>
-    /double\\s*unders?/i.test(line) && /\\d+\\s*[-–—]\\s*\\d+/.test(line));
-  const progressionMatch = progressionLine?.match(/(\\d+(?:\\s*[-–—]\\s*\\d+){1,})/);
+    /double\s*unders?/i.test(line) && /\d+\s*[-–—]\s*\d+/.test(line));
+  const progressionMatch = progressionLine?.match(/(\d+(?:\s*[-–—]\s*\d+){1,})/);
   if (!progressionMatch) return workout;
-  const repetitions = progressionMatch[1].split(/\\s*[-–—]\\s*/).map(Number);
+  const repetitions = progressionMatch[1].split(/\s*[-–—]\s*/).map(Number);
   if (repetitions.length !== count || repetitions.some((value, index) =>
     !Number.isInteger(value) || value <= 0 || (index > 0 && value >= repetitions[index - 1]))) return workout;
 
