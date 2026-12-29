@@ -57,7 +57,12 @@ export function shouldFlagUnverifiedMovementCoverage(reviewStatus, evidence, cov
 export function parseExplicitWorkRestIntervals(sourceText) {
   if (typeof sourceText !== "string") return null;
   const normalized = sourceText.replace(/[’‘′]/g, "'");
-  const match = normalized.match(/\b(\d+)\s*(?:x|×|rounds?\s*(?:of)?|rondas?\s*(?:de)?)\s*(\d+)\s*(?:'|min(?:ute)?s?)\s*(?:amrap)?\s*(?:\/|,|\+)\s*(\d+)\s*(?:'|min(?:ute)?s?)\s*(?:rest|descanso)\b/i);
+  // Common CrossFit shorthand: "2 on 2 off x 5 sets" means five
+  // intervals of 2 minutes work followed by 2 minutes rest.
+  const onOff = normalized.match(/\b(\d+)\s*(?:'|min(?:ute)?s?)?\s*on\s+(\d+)\s*(?:'|min(?:ute)?s?)?\s*off\b[\s.,;]*(?:x|×)\s*(\d+)\s*(?:sets?|series|rondas?)\b/i);
+  const match = onOff
+    ? [onOff[0], onOff[3], onOff[1], onOff[2]]
+    : normalized.match(/\b(\d+)\s*(?:x|×|rounds?\s*(?:of)?|rondas?\s*(?:de)?)\s*(\d+)\s*(?:'|min(?:ute)?s?)\s*(?:amrap)?\s*(?:\/|,|\+)\s*(\d+)\s*(?:'|min(?:ute)?s?)\s*(?:rest|descanso)\b/i);
   if (!match) return null;
   const [, roundsText, workMinutesText, restMinutesText] = match;
   const rounds = Number(roundsText);
