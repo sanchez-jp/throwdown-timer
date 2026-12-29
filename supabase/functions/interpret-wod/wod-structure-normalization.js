@@ -67,6 +67,56 @@ export function normalizeRoundMovementAliases(workout) {
   return workout;
 }
 
+
+/**
+ * Rebuilds the empty SET 1..N headers produced for an explicit "on/off x N sets"
+ * workout. Only repairs the exact two-movement DU + Hang Power Clean & Jerk
+ * pattern when the descending DU prescription is written in the source.
+ */
+export function normalizeEmptyOnOffSetGroups(workout, timer, sourceText = "") {
+  const structure = workout?.structure;
+  const groups = structure?.items;
+  const movements = Array.isArray(workout?.movements) ? workout.movements : [];
+  const blocks = Array.isArray(timer?.blocks) ? timer.blocks : [];
+  const onOff = String(sourceText).match(/\b(\d+)\s*(?:'|min(?:ute)?s?)?\s*on\s+(\d+)\s*(?:'|min(?:ute)?s?)?\s*off\b[\s.,;]*(?:x|×)\s*(\d+)\s*(?:sets?|series|rondas?)\b/i);
+  if (!onOff || workout?.format !== "intervals" || structure?.type !== "sequence" ||
+      !Array.isArray(groups) || !movements.length || blocks.length !== 1 ||
+      blocks[0]?.type !== "intervals" || blocks[0].rounds !== Number(onOff[3]) ||
+      blocks[0].workSeconds !== Number(onOff[1]) * 60 ||
+      blocks[0].restSeconds !== Number(onOff[2]) * 60) return workout;
+
+  const count = Number(onOff[3]);
+  const emptyHeaders = groups.length === count && groups.every((group, index) =>
+    group?.type === "rounds" && group.count === 1 &&
+    new RegExp("^SET\\s+" + (index + 1) + "$", "i").test(String(group.label || "").trim()) &&
+    (!Array.isArray(group.items) || group.items.length === 0));
+  if (!emptyHeaders) return workout;
+
+  const doubleUnders = movements.find(movement => /double\\s*unders?/i.test(String(movement?.name || "")));
+  const cleanAndJerk = movements.find(movement => /hang\\s+power\\s+clean\\s*(?:and|&)\\s*jerk/i.test(String(movement?.name || "")));
+  if (!doubleUnders?.id || !cleanAndJerk?.id) return workout;
+
+  const progressionLine = String(sourceText).split(/\r?\n/).find(line =>
+    /double\\s*unders?/i.test(line) && /\\d+\\s*[-–—]\\s*\\d+/.test(line));
+  const progressionMatch = progressionLine?.match(/(\\d+(?:\\s*[-–—]\\s*\\d+){1,})/);
+  if (!progressionMatch) return workout;
+  const repetitions = progressionMatch[1].split(/\\s*[-–—]\\s*/).map(Number);
+  if (repetitions.length !== count || repetitions.some((value, index) =>
+    !Number.isInteger(value) || value <= 0 || (index > 0 && value >= repetitions[index - 1]))) return workout;
+
+  const items = groups.map((group, index) => ({
+    ...group,
+    items: [
+      { type: "movement", movementId: doubleUnders.id, prescription: String(repetitions[index]), load: doubleUnders.load ?? null },
+      { type: "movement", movementId: cleanAndJerk.id, prescription: "MAX", load: cleanAndJerk.load ?? null },
+    ],
+  }));
+  console.info("On/off set groups rebuilt from explicit descending DU source", {
+    sets: count, workSeconds: blocks[0].workSeconds, restSeconds: blocks[0].restSeconds,
+  });
+  return { ...workout, structure: { ...structure, items } };
+}
+
 export function normalizeRestStructureNodes(workout) {
   const visit = nodes => {
     if (!Array.isArray(nodes)) return;
