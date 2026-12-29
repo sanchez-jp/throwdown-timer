@@ -4,7 +4,7 @@ import { findUnverifiedMovementCoverage, normalizeExplicitWorkRestIntervals, sho
 import { removeUnsupportedCountupStages } from "./wod-timer-normalization.js";
 import { buildGroqUserContent, buildCorrectionCandidates, canUseGroqVision, isTransientProviderStatus, parseProviderRetryDelayMs } from "./provider-retry.js";
 import { inferExplicitWorkoutFormat, inferWorkoutFormatFromStructure, normalizeExplicitForTimeRoundTable, normalizeExplicitLadderRoundTable, normalizePairedCategoryLoads, normalizeWorkoutTitle } from "./wod-round-table.js";
-import { canonicalizeAmrapBlockNodes, ensureEmomRestIntervalLabel, nestFlatMovementsUnderEmptyRoundHeaders, normalizeEmomStructure, normalizeRestStructureNodes, normalizeRoundMovementAliases } from "./wod-structure-normalization.js";
+import { canonicalizeAmrapBlockNodes, ensureEmomRestIntervalLabel, nestFlatMovementsUnderEmptyRoundHeaders, normalizeEmomStructure, normalizeEmptyOnOffSetGroups, normalizeRestStructureNodes, normalizeRoundMovementAliases } from "./wod-structure-normalization.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -1464,6 +1464,7 @@ function normalizeResult(raw: any, sourceTextForNormalization = "", sourceIsImag
   raw.workout = nestFlatMovementsUnderEmptyRoundHeaders(raw.workout, effectiveSourceText);
   raw.workout = repairEmptyRoundGroups(raw.workout);
   raw.workout = repairEmptyTimedWorkHeaders(raw.workout, raw.timer, effectiveSourceText);
+  raw.workout = normalizeEmptyOnOffSetGroups(raw.workout, raw.timer, effectiveSourceText);
   raw = normalizeSectionRestBlocks(raw);
   raw.workout = repairExpandedGeminiDoubleLadder(raw.workout, raw.title, effectiveSourceText);
   raw.workout = applyAlignedRoundProgressions(raw.workout, effectiveSourceText);
